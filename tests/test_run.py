@@ -95,3 +95,23 @@ def test_json_has_no_nan(tmp_path: Path):
     _, _, out = do_run(tmp_path, p, ["AAA"])
     for f in [out / "scores.json", out / "stocks" / "AAA.json"]:
         assert "NaN" not in f.read_text()
+
+
+def test_degraded_fetch_keeps_cached_dividends(tmp_path: Path):
+    cache = Cache(tmp_path / "cache")
+    cache.put("AAA", good_raw(), "2026-11-20T22:30:00Z")
+    degraded = good_raw()
+    degraded["dividends"] = []
+    p = FakeProvider(prices={"AAA": price()}, raws={"AAA": degraded})
+    _, scores, _ = do_run(tmp_path, p, ["AAA"], cache)
+    assert scores["rows"][0]["div_payer"] is True
+    assert cache.get("AAA")["raw"]["dividends"]
+
+
+def test_empty_fetch_does_not_overwrite_cache(tmp_path: Path):
+    cache = Cache(tmp_path / "cache")
+    cache.put("AAA", good_raw(), "2026-11-20T22:30:00Z")
+    p = FakeProvider(prices={"AAA": price()}, raws={"AAA": {"info": {}, "targets": {}, "earnings_dates": [],
+                     "dividends": [], "annual_eps": [], "annual_close": [], "next_earnings": None}})
+    do_run(tmp_path, p, ["AAA"], cache)
+    assert cache.get("AAA")["fetched_at"] == "2026-11-20T22:30:00Z"

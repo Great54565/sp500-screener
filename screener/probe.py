@@ -50,6 +50,29 @@ def coverage(results: dict[str, dict[str, object]]) -> dict[str, float]:
     }
 
 
+def label_checks(results: dict[str, dict[str, object]]) -> dict[str, float]:
+    """Do the exact column/row labels screener/provider.py reads exist? (share of tickers)"""
+    n = len(results) or 1
+    has_rep = has_est = has_eps = 0
+    rows = rows_rep = 0
+    for r in results.values():
+        ed, inc = r.get("earnings_dates"), r.get("income_stmt")
+        cols = list(getattr(ed, "columns", []))
+        has_rep += "Reported EPS" in cols
+        has_est += "EPS Estimate" in cols
+        if "Reported EPS" in cols:
+            rows += len(ed)
+            rows_rep += int(ed["Reported EPS"].notna().sum())
+        idx = list(getattr(inc, "index", []))
+        has_eps += "Diluted EPS" in idx or "Basic EPS" in idx
+    return {
+        "earnings_dates has 'Reported EPS'": has_rep / n,
+        "earnings_dates has 'EPS Estimate'": has_est / n,
+        "income_stmt has Diluted/Basic EPS": has_eps / n,
+        "share of earnings rows with Reported EPS": rows_rep / rows if rows else 0.0,
+    }
+
+
 def _fetch(ticker: str) -> dict[str, object]:
     import yfinance as yf
 
@@ -91,6 +114,8 @@ def main(tickers: list[str]) -> int:
     for f in FIELDS:
         missing = [t for t, r in results.items() if not _present(r.get(f))]
         lines.append(f"| {f} | {cov.get(f, 0):.0%} | {', '.join(missing) or '-'} |")
+    lines += ["", "## Labels the pipeline reads", "", "| check | value |", "|---|---|"]
+    lines += [f"| {k} | {v:.0%} |" for k, v in label_checks(results).items()]
     errors = [
         f"- {t}.{f}: {type(v).__name__}: {v}"
         for t, r in results.items() for f, v in r.items() if isinstance(v, Exception)

@@ -32,6 +32,21 @@ def _recent_reporters(cache: Cache, tickers: list[str], today: date, days: int) 
     return out
 
 
+def _looks_empty(raw: dict) -> bool:
+    info = raw.get("info") or {}
+    return not (info.get("longName") or info.get("shortName") or info.get("sector")) \
+        and not raw.get("earnings_dates") and not raw.get("annual_eps")
+
+
+def _merge_degraded(new: dict, old: dict | None, today: date) -> dict:
+    """yfinance can swallow throttling and return empty dividends; keep recent cached ones."""
+    if old and not new.get("dividends"):
+        cutoff = (today - timedelta(days=400)).isoformat()
+        if any(d["date"] >= cutoff for d in old["raw"].get("dividends") or []):
+            return {**new, "dividends": old["raw"]["dividends"]}
+    return new
+
+
 def run(provider: Provider, cache: Cache, settings: Settings, out_dir: Path, today: date,
         universe: list[dict] | None = None, dr: dict[str, list[str]] | None = None,
         sleep: Callable[[float], None] = time.sleep) -> int:
@@ -56,7 +71,10 @@ def run(provider: Provider, cache: Cache, settings: Settings, out_dir: Path, tod
         if i:
             sleep(random.uniform(settings.delay_min, settings.delay_max))
         try:
-            cache.put(t, provider.fetch_fundamentals(t), now)
+            raw = provider.fetch_fundamentals(t)
+            if _looks_empty(raw):
+                raise ValueError("empty response (likely throttled)")
+            cache.put(t, _merge_degraded(raw, cache.get(t), today), now)
             fetched += 1
         except RateLimited:
             hits += 1

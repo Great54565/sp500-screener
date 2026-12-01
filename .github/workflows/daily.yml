@@ -2,11 +2,12 @@ name: daily
 
 on:
   schedule:
-    - cron: "30 22 * * 2-6"   # 05:30 Bangkok, Tue–Sat (after the US close)
+    - cron: "30 22 * * 1-5"   # 22:30 UTC Mon–Fri = 05:30 Bangkok Tue–Sat, after each US close
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: write   # keepalive step below
 
 concurrency:
   group: daily
@@ -54,6 +55,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: Keep the schedule alive
+        # GitHub disables schedules in public repos after 60 days without commits;
+        # all daily commits go to the private data repo, so re-enable explicitly.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/daily.yml/enable"
 
       - name: Deploy to Cloudflare Pages
         env:

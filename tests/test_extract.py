@@ -104,7 +104,7 @@ def test_non_payer():
 
 
 def test_roe_out_of_range_is_null():
-    for roe in (1.5, -0.2):
+    for roe in (1.5, -1.2):
         m = extract_metrics(raw(info={"trailingEps": 5.0, "returnOnEquity": roe}), price=100.0, today=TODAY)
         assert m["roe"] is None
 
@@ -114,3 +114,32 @@ def test_eps_growth_metrics():
     m = extract_metrics(r, price=100.0, today=TODAY)
     assert m["eps_cagr"] == round(2 ** (1 / 3) - 1, 4)
     assert m["eps_nondecline_years"] == 2
+
+
+def test_special_dividend_annual_payer_not_a_cut():
+    divs = [{"date": f"{y}-06-10", "amount": a} for y, a in [(2021, 1.0), (2022, 1.0), (2023, 1.0), (2024, 1.0), (2025, 1.05)]]
+    divs.append({"date": "2024-12-20", "amount": 3.0})
+    assert dividend_streak_years(divs, TODAY) == 5
+
+
+def test_ex_date_drift_not_a_cut():
+    divs = quarterly(2021, 2026, {y: 0.5 for y in range(2021, 2027)})
+    divs = [d for d in divs if d["date"] != "2024-12-15"] + [{"date": "2025-01-02", "amount": 0.5}]
+    assert dividend_streak_years(divs, TODAY) == 5
+
+
+def test_big_raise_is_not_special():
+    divs = quarterly(2021, 2026, {2021: 1.0, 2022: 1.0, 2023: 1.0, 2024: 1.0, 2025: 2.5, 2026: 2.5})
+    assert dividend_streak_years(divs, TODAY) == 5
+
+
+def test_negative_roe_kept_when_loss_making():
+    m = extract_metrics(raw(info={"trailingEps": -2.0, "returnOnEquity": -0.15}), price=100.0, today=TODAY)
+    assert m["roe"] == -0.15
+    m = extract_metrics(raw(info={"trailingEps": 3.0, "returnOnEquity": -0.4}), price=100.0, today=TODAY)
+    assert m["roe"] is None
+
+
+def test_annual_payer_still_payer_before_this_years_ex_date():
+    divs = [{"date": f"{y}-12-05", "amount": 1.0} for y in range(2019, 2025)] + [{"date": "2025-12-02", "amount": 1.0}]
+    assert extract_metrics(raw(dividends=divs), price=100.0, today=date(2026, 12, 3))["div_payer"] is True

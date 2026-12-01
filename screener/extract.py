@@ -32,30 +32,57 @@ def _reported(earnings_dates: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda r: r["date"], reverse=True)
 
 
-def annual_regular_dividends(dividends: list[dict], today: date) -> list[dict]:
-    """Per completed calendar year, total dividends excluding one-off special payments."""
-    by_year: dict[int, list[float]] = {}
-    for d in dividends:
-        year = int(d["date"][:4])
-        if year < today.year and d["amount"] > 0:
-            by_year.setdefault(year, []).append(float(d["amount"]))
+def regular_payments(dividends: list[dict]) -> list[dict]:
+    """Drop one-off special dividends.
+
+    A payment is special when it exceeds SPECIAL_DIVIDEND_FACTOR × the median of up to the
+    8 payments before it AND the payment after it falls back below that line (a raise that
+    sticks is not special).
+    """
+    pays = sorted((d for d in dividends if d["amount"] > 0), key=lambda d: d["date"])
     out = []
-    for year in sorted(by_year):
-        pays = by_year[year]
-        med = median(pays)
-        regular = [p for p in pays if p <= SPECIAL_DIVIDEND_FACTOR * med]
-        out.append({"year": year, "amount": round(sum(regular), 4)})
+    for i, d in enumerate(pays):
+        trailing = [p["amount"] for p in pays[max(0, i - 8):i]]
+        if trailing:
+            line = SPECIAL_DIVIDEND_FACTOR * median(trailing)
+            nxt = pays[i + 1]["amount"] if i + 1 < len(pays) else None
+            if d["amount"] > line and (nxt is None or nxt <= line):
+                continue
+        out.append(d)
     return out
+
+
+def _completed_years(dividends: list[dict], today: date) -> dict[int, list[float]]:
+    by_year: dict[int, list[float]] = {}
+    for d in regular_payments(dividends):
+        year = int(d["date"][:4])
+        if year < today.year:
+            by_year.setdefault(year, []).append(float(d["amount"]))
+    return by_year
+
+
+def annual_regular_dividends(dividends: list[dict], today: date) -> list[dict]:
+    """Per completed calendar year, total regular dividends (for display)."""
+    return [{"year": y, "amount": round(sum(p), 4)} for y, p in sorted(_completed_years(dividends, today).items())]
+
+
+def _annual_levels(dividends: list[dict], today: date) -> dict[int, float]:
+    """Per completed year, the median regular payment.
+
+    Comparing levels instead of totals keeps an ex-date that slips into the next
+    January (5 payments one year, 3 the next) from looking like a cut.
+    """
+    return {y: median(p) for y, p in _completed_years(dividends, today).items()}
 
 
 def dividend_streak_years(dividends: list[dict], today: date) -> int:
     """Consecutive completed years, ending last year, of regular dividends that did not fall."""
-    amounts = {a["year"]: a["amount"] for a in annual_regular_dividends(dividends, today)}
+    levels = _annual_levels(dividends, today)
     year = today.year - 1
-    if amounts.get(year, 0) <= 0:
+    if levels.get(year, 0) <= 0:
         return 0
     streak = 1
-    while amounts.get(year - 1, 0) > 0 and amounts[year] >= amounts[year - 1] * 0.99:
+    while levels.get(year - 1, 0) > 0 and levels[year] >= levels[year - 1] * 0.99:
         streak += 1
         year -= 1
     return streak
@@ -123,11 +150,21 @@ def extract_metrics(raw: dict, price: float, today: date) -> dict:
     eps_cagr, eps_nondecline = _eps_growth(annual_eps)
 
     roe = info.get("returnOnEquity")
-    roe = float(roe) if isinstance(roe, (int, float)) and 0 < roe <= 1 else None
+    if not isinstance(roe, (int, float)) or roe != roe or roe == 0 or not -1 <= roe <= 1:
+        roe = None
+    elif roe < 0 and not (isinstance(eps_ttm, (int, float)) and eps_ttm < 0):
+        roe = None  # negative only because equity is negative, not because of losses
+    else:
+        roe = float(roe)
 
     cutoff = (today - timedelta(days=365)).isoformat()
+    payer_cutoff = (today - timedelta(days=400)).isoformat()  # annual payers whose ex-date slipped
     last_year_divs = sum(d["amount"] for d in dividends if d["date"] >= cutoff)
+    is_payer = any(d["amount"] > 0 and d["date"] >= payer_cutoff for d in dividends)
     annual = annual_regular_dividends(dividends, today)
+    if is_payer and not last_year_divs and annual:
+        last_year_divs = annual[-1]["amount"]
+    levels = [{"year": y, "amount": v} for y, v in sorted(_annual_levels(dividends, today).items())]
     payout = info.get("payoutRatio")
 
     return {
@@ -142,9 +179,9 @@ def extract_metrics(raw: dict, price: float, today: date) -> dict:
         "eps_cagr": eps_cagr, "eps_nondecline_years": eps_nondecline,
         "eps_ttm": eps_ttm,
         "roe": roe,
-        "div_payer": last_year_divs > 0,
+        "div_payer": is_payer,
         "div_years": dividend_streak_years(dividends, today),
-        "div_cagr5": dividend_cagr(annual, 5),
+        "div_cagr5": dividend_cagr(levels, 5),
         "dividends_annual": annual,
         "div_yield": round(last_year_divs / price, 4) if price else None,
         "payout": float(payout) if isinstance(payout, (int, float)) and payout >= 0 else None,

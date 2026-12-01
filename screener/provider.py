@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from datetime import date
 from typing import Protocol
 
 
@@ -24,6 +25,12 @@ def _num(x):
 
 def _is_rate_limit(e: Exception) -> bool:
     return type(e).__name__ == "YFRateLimitError" or "Too Many Requests" in str(e)
+
+
+def next_earnings_date(rows: list[dict], today: date) -> str | None:
+    """First earnings date on or after today (past rows with missing EPS are not 'next')."""
+    future = [r["date"] for r in rows if r["date"] >= today.isoformat()]
+    return min(future) if future else None
 
 
 class YahooProvider:
@@ -63,16 +70,14 @@ class YahooProvider:
         info = tk.info or {}
         targets = tk.analyst_price_targets or {}
 
-        earnings_dates, next_earnings = [], None
+        earnings_dates = []
         ed = tk.get_earnings_dates(limit=12)
         if ed is not None and not ed.empty:
             for idx, row in ed.iterrows():
-                d = idx.date().isoformat()
-                reported = _num(row.get("Reported EPS"))
-                earnings_dates.append({"date": d, "estimate": _num(row.get("EPS Estimate")),
-                                       "reported": reported})
-                if reported is None and (next_earnings is None or d < next_earnings):
-                    next_earnings = d
+                earnings_dates.append({"date": idx.date().isoformat(),
+                                       "estimate": _num(row.get("EPS Estimate")),
+                                       "reported": _num(row.get("Reported EPS"))})
+        next_earnings = next_earnings_date(earnings_dates, date.today())
 
         dividends = [{"date": idx.date().isoformat(), "amount": float(v)}
                      for idx, v in tk.dividends.items() if _num(v)]
