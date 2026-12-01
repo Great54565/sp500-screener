@@ -1,0 +1,105 @@
+"""Data sources. YahooProvider is the only code that imports yfinance (spec §5.4)."""
+from __future__ import annotations
+
+import math
+from typing import Protocol
+
+
+class RateLimited(Exception):
+    """The data source refused the request because we asked too often."""
+
+
+class Provider(Protocol):
+    def fetch_prices(self, tickers: list[str]) -> dict[str, dict]: ...
+    def fetch_fundamentals(self, ticker: str) -> dict: ...
+
+
+def _num(x):
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(x) or math.isinf(x) else x
+
+
+def _is_rate_limit(e: Exception) -> bool:
+    return type(e).__name__ == "YFRateLimitError" or "Too Many Requests" in str(e)
+
+
+class YahooProvider:
+    def fetch_prices(self, tickers: list[str]) -> dict[str, dict]:
+        import yfinance as yf
+
+        try:
+            df = yf.download(tickers, period="5d", group_by="ticker", threads=False,
+                             progress=False, auto_adjust=False)
+        except Exception as e:
+            if _is_rate_limit(e):
+                return {}
+            raise
+        out: dict[str, dict] = {}
+        for t in tickers:
+            try:
+                close = df[t]["Close"].dropna()
+            except KeyError:
+                continue
+            if len(close):
+                out[t] = {"price": round(float(close.iloc[-1]), 4),
+                          "date": close.index[-1].date().isoformat()}
+        return out
+
+    def fetch_fundamentals(self, ticker: str) -> dict:
+        import yfinance as yf
+
+        try:
+            return self._fundamentals(yf.Ticker(ticker))
+        except Exception as e:
+            if _is_rate_limit(e):
+                raise RateLimited(str(e)) from e
+            raise
+
+    @staticmethod
+    def _fundamentals(tk) -> dict:
+        info = tk.info or {}
+        targets = tk.analyst_price_targets or {}
+
+        earnings_dates, next_earnings = [], None
+        ed = tk.get_earnings_dates(limit=12)
+        if ed is not None and not ed.empty:
+            for idx, row in ed.iterrows():
+                d = idx.date().isoformat()
+                reported = _num(row.get("Reported EPS"))
+                earnings_dates.append({"date": d, "estimate": _num(row.get("EPS Estimate")),
+                                       "reported": reported})
+                if reported is None and (next_earnings is None or d < next_earnings):
+                    next_earnings = d
+
+        dividends = [{"date": idx.date().isoformat(), "amount": float(v)}
+                     for idx, v in tk.dividends.items() if _num(v)]
+
+        annual_eps = []
+        inc = tk.income_stmt
+        if inc is not None and not inc.empty:
+            label = next((r for r in ("Diluted EPS", "Basic EPS") if r in inc.index), None)
+            if label:
+                for col, v in inc.loc[label].items():
+                    if _num(v) is not None:
+                        annual_eps.append({"year": col.year, "eps": float(v)})
+
+        annual_close = []
+        hist = tk.history(period="6y", interval="1mo", auto_adjust=False)
+        if hist is not None and not hist.empty:
+            last = hist["Close"].dropna().groupby(hist["Close"].dropna().index.year).last()
+            annual_close = [{"year": int(y), "close": float(c)} for y, c in last.items()]
+
+        return {
+            "info": {k: info.get(k) for k in (
+                "trailingEps", "forwardEps", "numberOfAnalystOpinions", "returnOnEquity",
+                "payoutRatio", "sector", "longName", "shortName")},
+            "targets": {k: _num(targets.get(k)) for k in ("low", "mean", "median", "high")},
+            "earnings_dates": earnings_dates,
+            "dividends": dividends,
+            "annual_eps": annual_eps,
+            "annual_close": annual_close,
+            "next_earnings": next_earnings,
+        }
