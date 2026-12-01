@@ -1,0 +1,63 @@
+name: daily
+
+on:
+  schedule:
+    - cron: "30 22 * * 2-6"   # 05:30 Bangkok, Tue–Sat (after the US close)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATA_REPO: ${{ secrets.DATA_REPO }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Clone private data repo (cache)
+        env:
+          TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+        run: |
+          git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/${DATA_REPO}.git" data-repo
+          git -C data-repo config user.name "screener-bot"
+          git -C data-repo config user.email "screener-bot@users.noreply.github.com"
+
+      - name: Fetch data and build scores
+        run: python -m screener.run
+
+      - name: Save cache and site data to the private repo
+        run: |
+          rm -rf data-repo/site-data && cp -r site/data data-repo/site-data
+          cd data-repo
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no data changes"
+          else
+            git commit -q -m "data: $(date -u +%Y-%m-%d)"
+            git push -q origin HEAD:main
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PAGES_PROJECT: ${{ secrets.CF_PAGES_PROJECT }}
+        run: npx --yes wrangler@4 pages deploy site --project-name "$CF_PAGES_PROJECT" --branch main --commit-dirty=true
