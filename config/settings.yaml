@@ -1,0 +1,9 @@
+# How many stocks get fresh fundamentals per daily run (full rotation ≈ 500 / this).
+fundamentals_per_day: 100
+# Random pause between stocks, in seconds (keeps Yahoo from rate-limiting us).
+delay_min: 2
+delay_max: 4
+# Stocks that reported earnings within this many days are refreshed first.
+recent_earnings_days: 3
+# Stop fetching fundamentals for the day after this many rate-limit errors.
+max_rate_limit_hits: 3
