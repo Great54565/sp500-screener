@@ -98,7 +98,7 @@ table.tbl { width: 100%; min-width: 900px; border-collapse: collapse; font-size:
   display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .card.wide { grid-column: 1 / -1; }
 .card h2 { margin: 0; font-size: 16px; font-weight: 600; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px; }
 .range { position: relative; height: 28px; }
 .range .track { position: absolute; left: 0; right: 0; top: 12px; height: 4px; background: #D2DDE5; border-radius: 2px; }
 .range .mean { position: absolute; top: 6px; width: 2px; height: 16px; background: var(--v); }
