@@ -40,6 +40,7 @@ def test_run_writes_scores_json(tmp_path: Path):
     assert rows["AAA"]["status"] == "ok"
     assert rows["AAA"]["dr"] == ["AAA80"]
     assert rows["CCC"]["d"] == 0.0
+    assert rows["CCC"]["div_payer"] is False and rows["AAA"]["div_payer"] is True
     assert all(rows[t]["v"] is not None and rows[t]["q"] is not None for t in tickers)
     detail = json.loads((out / "stocks" / "AAA.json").read_text())
     assert detail["targets"]["mean"] == 120.0

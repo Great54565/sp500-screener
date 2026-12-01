@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>คัดหุ้น S&amp;P 500</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>คัดหุ้น S&amp;P 500</h1>
+    <p class="muted">หุ้นถูกที่มีคุณภาพ และจ่ายปันผลต่อเนื่อง</p>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center">
+    <label for="q" class="sr-only">ค้นหาหุ้น</label>
+    <input id="q" class="search" type="search" placeholder="ค้นหา ticker หรือชื่อบริษัท" autocomplete="off">
+    <p id="asof" class="muted"></p>
+  </div>
+</header>
+<p id="banner" class="banner" hidden></p>
+<div class="layout">
+  <aside class="panel">
+    <details id="panel" open>
+      <summary>ปรับคะแนนและตัวกรอง</summary>
+      <h2>น้ำหนักคะแนน</h2>
+      <div class="field"><div class="row"><label for="wv">ถูก (Value)</label><span id="wv-o"></span></div><input id="wv" type="range" min="0" max="100"></div>
+      <div class="field"><div class="row"><label for="wq">คุณภาพ (Quality)</label><span id="wq-o"></span></div><input id="wq" type="range" min="0" max="100"></div>
+      <div class="field"><div class="row"><label for="wd">ปันผล (Dividend)</label><span id="wd-o"></span></div><input id="wd" type="range" min="0" max="100"></div>
+      <p class="hint">ระบบเกลี่ยให้รวมเป็น 100% และจัดอันดับใหม่ทันที <button id="reset" type="button" style="border:0;background:none;color:var(--pos);text-decoration:underline;cursor:pointer;min-height:44px;padding:0">คืนค่าเริ่มต้น</button></p>
+      <h2>ตัวกรอง</h2>
+      <div class="field"><label for="sec">กลุ่มอุตสาหกรรม</label><select id="sec"><option value="">ทุกกลุ่ม</option></select></div>
+      <label class="check"><input id="dr" type="checkbox">เฉพาะหุ้นที่มี DR ในไทย</label>
+      <label class="check"><input id="nodiv" type="checkbox">ซ่อนหุ้นที่ไม่จ่ายปันผล</label>
+    </details>
+  </aside>
+  <main class="main">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center">
+      <p id="count" class="muted" style="margin:0;font-size:14px" aria-live="polite"></p>
+      <div class="bar-legend" aria-hidden="true">
+        <span><i class="sw" style="background:var(--v)"></i>ถูก</span>
+        <span><i class="sw" style="background:var(--q)"></i>คุณภาพ</span>
+        <span><i class="sw" style="background:var(--d)"></i>ปันผล</span>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr id="head"></tr></thead>
+        <tbody id="body"><tr><td class="empty" colspan="10">กำลังโหลดข้อมูล…</td></tr></tbody>
+      </table>
+    </div>
+    <button id="more" class="more" type="button" hidden>แสดงเพิ่มอีก 100 ตัว</button>
+    <p class="hint">EPS ชนะคาด = จำนวนไตรมาสที่กำไรจริงสูงกว่าที่นักวิเคราะห์คาด จาก 8 ไตรมาสล่าสุด · กดชื่อหุ้นเพื่อดูรายละเอียด · ข้อมูลจาก Yahoo Finance ใช้ส่วนตัวเท่านั้น</p>
+  </main>
+</div>
+<script type="module" src="assets/table.js"></script>
+</body>
+</html>

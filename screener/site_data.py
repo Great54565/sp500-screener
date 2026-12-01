@@ -5,7 +5,7 @@ import json
 import math
 from pathlib import Path
 
-ROW_KEYS = ["upside", "pe", "pe_hist", "pe_hist_years", "beats", "beats_n", "div_years", "div_cagr5"]
+ROW_KEYS = ["div_payer", "upside", "pe", "pe_hist", "pe_hist_years", "beats", "beats_n", "div_years", "div_cagr5"]
 
 
 def _clean(obj):
