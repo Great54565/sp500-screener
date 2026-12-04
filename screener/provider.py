@@ -27,6 +27,15 @@ def _is_rate_limit(e: Exception) -> bool:
     return type(e).__name__ == "YFRateLimitError" or "Too Many Requests" in str(e)
 
 
+def eps_row_label(labels) -> str | None:
+    """The income-statement row holding EPS; yfinance spells it 'Diluted EPS' or 'DilutedEPS'."""
+    norm = {str(l).replace(" ", "").lower(): l for l in labels}
+    for want in ("dilutedeps", "basiceps"):
+        if want in norm:
+            return norm[want]
+    return None
+
+
 def next_earnings_date(rows: list[dict], today: date) -> str | None:
     """First earnings date on or after today (past rows with missing EPS are not 'next')."""
     future = [r["date"] for r in rows if r["date"] >= today.isoformat()]
@@ -85,7 +94,7 @@ class YahooProvider:
         annual_eps = []
         inc = tk.income_stmt
         if inc is not None and not inc.empty:
-            label = next((r for r in ("Diluted EPS", "Basic EPS") if r in inc.index), None)
+            label = eps_row_label(inc.index)
             if label:
                 for col, v in inc.loc[label].items():
                     if _num(v) is not None:

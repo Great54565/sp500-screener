@@ -63,8 +63,8 @@ def label_checks(results: dict[str, dict[str, object]]) -> dict[str, float]:
         if "Reported EPS" in cols:
             rows += len(ed)
             rows_rep += int(ed["Reported EPS"].notna().sum())
-        idx = list(getattr(inc, "index", []))
-        has_eps += "Diluted EPS" in idx or "Basic EPS" in idx
+        from screener.provider import eps_row_label
+        has_eps += eps_row_label(list(getattr(inc, "index", []))) is not None
     return {
         "earnings_dates has 'Reported EPS'": has_rep / n,
         "earnings_dates has 'EPS Estimate'": has_est / n,
@@ -116,6 +116,9 @@ def main(tickers: list[str]) -> int:
         lines.append(f"| {f} | {cov.get(f, 0):.0%} | {', '.join(missing) or '-'} |")
     lines += ["", "## Labels the pipeline reads", "", "| check | value |", "|---|---|"]
     lines += [f"| {k} | {v:.0%} |" for k, v in label_checks(results).items()]
+    eps_like = sorted({str(l) for r in results.values() for l in getattr(r.get("income_stmt"), "index", [])
+                       if "eps" in str(l).lower()})
+    lines += ["", f"income_stmt EPS-like labels: {', '.join(eps_like) or '(none)'}"]
     errors = [
         f"- {t}.{f}: {type(v).__name__}: {v}"
         for t, r in results.items() for f, v in r.items() if isinstance(v, Exception)
