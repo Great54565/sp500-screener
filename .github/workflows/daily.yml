@@ -3,6 +3,10 @@ name: daily
 on:
   schedule:
     - cron: "30 22 * * 1-5"   # 22:30 UTC Mon–Fri = 05:30 Bangkok Tue–Sat, after each US close
+    # Backups: GitHub delays or skips scheduled runs when busy. An extra run on the
+    # same day is harmless (prices are the same close; it fetches 100 more fundamentals).
+    - cron: "17 1 * * 2-6"    # 08:17 Bangkok
+    - cron: "47 4 * * 2-6"    # 11:47 Bangkok
   workflow_dispatch:
 
 permissions:
