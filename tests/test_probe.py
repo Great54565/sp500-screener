@@ -22,12 +22,13 @@ def test_coverage_error_counts_missing():
 def test_label_checks_report_missing_columns():
     from screener.probe import label_checks
     good = {"earnings_dates": pd.DataFrame({"EPS Estimate": [1.0, 1.0], "Reported EPS": [1.1, None]}),
-            "income_stmt": pd.DataFrame({"2025": [2.0]}, index=["Diluted EPS"])}
+            "income_stmt": pd.DataFrame({pd.Timestamp("2025-12-31"): [2.0]}, index=["Diluted EPS"])}
     bad = {"earnings_dates": pd.DataFrame({"Estimate": [1.0]}), "income_stmt": pd.DataFrame({"2025": [2.0]}, index=["Net Income"])}
     checks = label_checks({"AAA": good, "BBB": bad})
     assert checks["earnings_dates has 'Reported EPS'"] == 0.5
     assert checks["income_stmt has Diluted/Basic EPS"] == 0.5
     assert checks["share of earnings rows with Reported EPS"] == 0.5
+    assert checks["annual EPS available (row or net income / shares)"] == 0.5
 
 
 def test_label_checks_accept_unspaced_eps_label():

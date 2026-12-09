@@ -115,3 +115,27 @@ def test_empty_fetch_does_not_overwrite_cache(tmp_path: Path):
                      "dividends": [], "annual_eps": [], "annual_close": [], "next_earnings": None}})
     do_run(tmp_path, p, ["AAA"], cache)
     assert cache.get("AAA")["fetched_at"] == "2026-11-20T22:30:00Z"
+
+
+def test_degraded_fetch_keeps_cached_annual_eps(tmp_path: Path):
+    cache = Cache(tmp_path / "cache")
+    cache.put("AAA", good_raw(), "2026-11-20T22:30:00Z")
+    degraded = good_raw()
+    degraded["annual_eps"] = []
+    p = FakeProvider(prices={"AAA": price()}, raws={"AAA": degraded})
+    _, scores, _ = do_run(tmp_path, p, ["AAA"], cache)
+    assert cache.get("AAA")["raw"]["annual_eps"]
+    assert scores["rows"][0]["pe_hist"] is not None
+
+
+def test_stocks_missing_annual_eps_are_refetched_first(tmp_path: Path):
+    cache = Cache(tmp_path / "cache")
+    old_ok = good_raw()
+    missing = good_raw()
+    missing["annual_eps"] = []
+    cache.put("AAA", old_ok, "2026-11-01T22:30:00Z")      # oldest, complete
+    cache.put("BBB", missing, "2026-11-30T22:30:00Z")     # newer, but missing annual EPS
+    p = FakeProvider(prices={"AAA": price(), "BBB": price()}, raws={"AAA": good_raw(), "BBB": good_raw()})
+    settings = Settings(fundamentals_per_day=1, delay_min=0, delay_max=0)
+    run(p, cache, settings, tmp_path / "site", TODAY, universe=universe("AAA", "BBB"), dr={}, sleep=lambda s: None)
+    assert p.calls == ["BBB"]

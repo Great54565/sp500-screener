@@ -36,6 +36,37 @@ def eps_row_label(labels) -> str | None:
     return None
 
 
+def _row(df, names: tuple[str, ...]):
+    norm = {str(l).replace(" ", "").lower(): l for l in df.index}
+    for n in names:
+        if n in norm:
+            return df.loc[norm[n]]
+    return None
+
+
+def annual_eps_from_statement(inc) -> list[dict]:
+    """Annual EPS from yfinance's income_stmt.
+
+    Uses the EPS row when Yahoo sends it; otherwise net income / diluted shares,
+    because Yahoo sometimes drops the EPS rows for days at a time.
+    """
+    if inc is None or inc.empty:
+        return []
+    label = eps_row_label(inc.index)
+    if label is not None:
+        return [{"year": col.year, "eps": float(v)} for col, v in inc.loc[label].items() if _num(v) is not None]
+    ni = _row(inc, ("netincomecommonstockholders", "netincome", "dilutednitoavailtocomstockholders"))
+    sh = _row(inc, ("dilutedaverageshares", "basicaverageshares"))
+    if ni is None or sh is None:
+        return []
+    out = []
+    for col in inc.columns:
+        n, d = _num(ni.get(col)), _num(sh.get(col))
+        if n is not None and d:
+            out.append({"year": col.year, "eps": round(n / d, 4)})
+    return out
+
+
 def next_earnings_date(rows: list[dict], today: date) -> str | None:
     """First earnings date on or after today (past rows with missing EPS are not 'next')."""
     future = [r["date"] for r in rows if r["date"] >= today.isoformat()]
@@ -91,14 +122,7 @@ class YahooProvider:
         dividends = [{"date": idx.date().isoformat(), "amount": float(v)}
                      for idx, v in tk.dividends.items() if _num(v)]
 
-        annual_eps = []
-        inc = tk.income_stmt
-        if inc is not None and not inc.empty:
-            label = eps_row_label(inc.index)
-            if label:
-                for col, v in inc.loc[label].items():
-                    if _num(v) is not None:
-                        annual_eps.append({"year": col.year, "eps": float(v)})
+        annual_eps = annual_eps_from_statement(tk.income_stmt)
 
         annual_close = []
         hist = tk.history(period="6y", interval="1mo", auto_adjust=False)

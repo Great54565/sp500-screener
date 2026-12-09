@@ -39,7 +39,9 @@ def _looks_empty(raw: dict) -> bool:
 
 
 def _merge_degraded(new: dict, old: dict | None, today: date) -> dict:
-    """yfinance can swallow throttling and return empty dividends; keep recent cached ones."""
+    """Yahoo sometimes returns empty pieces; keep the cached ones instead of losing them."""
+    if old and not new.get("annual_eps") and old["raw"].get("annual_eps"):
+        new = {**new, "annual_eps": old["raw"]["annual_eps"]}
     if old and not new.get("dividends"):
         cutoff = (today - timedelta(days=400)).isoformat()
         if any(d["date"] >= cutoff for d in old["raw"].get("dividends") or []):
@@ -64,6 +66,8 @@ def run(provider: Provider, cache: Cache, settings: Settings, out_dir: Path, tod
 
     last = {t: (cache.get(t) or {}).get("fetched_at") for t in tickers}
     recent = _recent_reporters(cache, tickers, today, settings.recent_earnings_days)
+    # stocks whose cached annual EPS is empty go first, so a Yahoo gap heals quickly
+    recent |= {t for t in tickers if (cache.get(t) or {}).get("raw", {}).get("annual_eps") == []}
     batch = pick_batch(tickers, last, recent, settings.fundamentals_per_day)
 
     fetched, failed, hits = 0, [], 0

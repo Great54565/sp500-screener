@@ -14,3 +14,21 @@ def test_eps_row_label_matches_variants():
     assert eps_row_label(["Total Revenue", "Diluted EPS", "Basic EPS"]) == "Diluted EPS"
     assert eps_row_label(["BasicEPS", "DilutedEPS"]) == "DilutedEPS"
     assert eps_row_label(["Net Income"]) is None
+
+
+def test_annual_eps_uses_eps_row_when_present():
+    import pandas as pd
+    from screener.provider import annual_eps_from_statement
+    cols = [pd.Timestamp("2025-01-31"), pd.Timestamp("2024-01-31")]
+    df = pd.DataFrame({cols[0]: [2.9, 72.9e9], cols[1]: [1.2, 29.8e9]}, index=["Diluted EPS", "Net Income"])
+    assert annual_eps_from_statement(df) == [{"year": 2025, "eps": 2.9}, {"year": 2024, "eps": 1.2}]
+
+
+def test_annual_eps_falls_back_to_net_income_over_shares():
+    import pandas as pd
+    from screener.provider import annual_eps_from_statement
+    cols = [pd.Timestamp("2025-12-31"), pd.Timestamp("2024-12-31")]
+    df = pd.DataFrame({cols[0]: [100.0, 50.0], cols[1]: [80.0, float("nan")]},
+                      index=["Net Income Common Stockholders", "Diluted Average Shares"])
+    assert annual_eps_from_statement(df) == [{"year": 2025, "eps": 2.0}]
+    assert annual_eps_from_statement(pd.DataFrame()) == []

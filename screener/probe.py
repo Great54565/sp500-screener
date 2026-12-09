@@ -53,7 +53,8 @@ def coverage(results: dict[str, dict[str, object]]) -> dict[str, float]:
 def label_checks(results: dict[str, dict[str, object]]) -> dict[str, float]:
     """Do the exact column/row labels screener/provider.py reads exist? (share of tickers)"""
     n = len(results) or 1
-    has_rep = has_est = has_eps = 0
+    from screener.provider import annual_eps_from_statement
+    has_rep = has_est = has_eps = has_any_eps = 0
     rows = rows_rep = 0
     for r in results.values():
         ed, inc = r.get("earnings_dates"), r.get("income_stmt")
@@ -65,11 +66,16 @@ def label_checks(results: dict[str, dict[str, object]]) -> dict[str, float]:
             rows_rep += int(ed["Reported EPS"].notna().sum())
         from screener.provider import eps_row_label
         has_eps += eps_row_label(list(getattr(inc, "index", []))) is not None
+        try:
+            has_any_eps += bool(annual_eps_from_statement(inc))
+        except Exception:
+            pass
     return {
         "earnings_dates has 'Reported EPS'": has_rep / n,
         "earnings_dates has 'EPS Estimate'": has_est / n,
         "income_stmt has Diluted/Basic EPS": has_eps / n,
         "share of earnings rows with Reported EPS": rows_rep / rows if rows else 0.0,
+        "annual EPS available (row or net income / shares)": has_any_eps / n,
     }
 
 
