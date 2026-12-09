@@ -67,7 +67,7 @@ def label_checks(results: dict[str, dict[str, object]]) -> dict[str, float]:
         from screener.provider import eps_row_label
         has_eps += eps_row_label(list(getattr(inc, "index", []))) is not None
         try:
-            has_any_eps += bool(annual_eps_from_statement(inc))
+            has_any_eps += bool(annual_eps_from_statement(inc, r.get("balance_sheet")))
         except Exception:
             pass
     return {

@@ -32,3 +32,13 @@ def test_annual_eps_falls_back_to_net_income_over_shares():
                       index=["Net Income Common Stockholders", "Diluted Average Shares"])
     assert annual_eps_from_statement(df) == [{"year": 2025, "eps": 2.0}]
     assert annual_eps_from_statement(pd.DataFrame()) == []
+
+
+def test_annual_eps_uses_balance_sheet_shares_when_income_has_none():
+    import pandas as pd
+    from screener.provider import annual_eps_from_statement
+    cols = [pd.Timestamp("2025-09-30"), pd.Timestamp("2024-09-30")]
+    inc = pd.DataFrame({cols[0]: [110.0], cols[1]: [90.0]}, index=["Net Income Common Stockholders"])
+    bs = pd.DataFrame({cols[0]: [10.0], cols[1]: [12.0]}, index=["Ordinary Shares Number"])
+    assert annual_eps_from_statement(inc, bs) == [{"year": 2025, "eps": 11.0}, {"year": 2024, "eps": 7.5}]
+    assert annual_eps_from_statement(inc) == []

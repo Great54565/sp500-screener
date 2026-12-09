@@ -44,11 +44,12 @@ def _row(df, names: tuple[str, ...]):
     return None
 
 
-def annual_eps_from_statement(inc) -> list[dict]:
+def annual_eps_from_statement(inc, balance_sheet=None) -> list[dict]:
     """Annual EPS from yfinance's income_stmt.
 
     Uses the EPS row when Yahoo sends it; otherwise net income / diluted shares,
-    because Yahoo sometimes drops the EPS rows for days at a time.
+    because Yahoo sometimes drops the EPS rows for days at a time. When the income
+    statement has no share count either, year-end shares come from the balance sheet.
     """
     if inc is None or inc.empty:
         return []
@@ -57,6 +58,8 @@ def annual_eps_from_statement(inc) -> list[dict]:
         return [{"year": col.year, "eps": float(v)} for col, v in inc.loc[label].items() if _num(v) is not None]
     ni = _row(inc, ("netincomecommonstockholders", "netincome", "dilutednitoavailtocomstockholders"))
     sh = _row(inc, ("dilutedaverageshares", "basicaverageshares"))
+    if sh is None and balance_sheet is not None and not balance_sheet.empty:
+        sh = _row(balance_sheet, ("ordinarysharesnumber", "shareissued"))
     if ni is None or sh is None:
         return []
     out = []
@@ -122,7 +125,7 @@ class YahooProvider:
         dividends = [{"date": idx.date().isoformat(), "amount": float(v)}
                      for idx, v in tk.dividends.items() if _num(v)]
 
-        annual_eps = annual_eps_from_statement(tk.income_stmt)
+        annual_eps = annual_eps_from_statement(tk.income_stmt, tk.balance_sheet)
 
         annual_close = []
         hist = tk.history(period="6y", interval="1mo", auto_adjust=False)
