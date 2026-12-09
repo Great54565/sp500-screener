@@ -125,6 +125,9 @@ def main(tickers: list[str]) -> int:
     eps_like = sorted({str(l) for r in results.values() for l in getattr(r.get("income_stmt"), "index", [])
                        if "eps" in str(l).lower()})
     lines += ["", f"income_stmt EPS-like labels: {', '.join(eps_like) or '(none)'}"]
+    first = next(iter(results.values()), {}).get("income_stmt")
+    lines += [f"income_stmt of {next(iter(results), '-')}: shape {getattr(first, 'shape', None)}; rows: "
+              + ", ".join(map(str, list(getattr(first, 'index', []))[:60]))]
     errors = [
         f"- {t}.{f}: {type(v).__name__}: {v}"
         for t, r in results.items() for f, v in r.items() if isinstance(v, Exception)
